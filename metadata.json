@@ -1,0 +1,6 @@
+{
+  "name": "LGIPL Internal Enterprise Portal & ERP System",
+  "description": "Enterprise internal operations portal, 5-tier approval workflow engine, and Tally-equivalent financial ERP system for Luit Global Industries Private Limited, Guwahati, Assam.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

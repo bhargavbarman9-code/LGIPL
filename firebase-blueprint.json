@@ -1,0 +1,508 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Internal LGIPL employee and executive user profile with role tier and salary structure.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeCode": { "type": "string", "maxLength": 32, "pattern": "^LUIT-EMP-[0-9]{3,6}$" },
+        "loginId": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "bloodGroup": {
+          "type": "string",
+          "maxLength": 8,
+          "enum": ["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+        },
+        "residentialAddress": { "type": "string", "maxLength": 300 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "designation": { "type": "string", "maxLength": 100 },
+        "roleTier": { "type": "string", "maxLength": 60 },
+        "roleTierNumber": { "type": "number" },
+        "department": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "basicSalary": { "type": "number" },
+        "hra": { "type": "number" },
+        "allowances": { "type": "number" },
+        "pfDeduction": { "type": "number" },
+        "professionalTax": { "type": "number" },
+        "bankName": { "type": "string", "maxLength": 100 },
+        "bankAccountNo": { "type": "string", "maxLength": 40 },
+        "ifscCode": { "type": "string", "maxLength": 20 },
+        "assignedPassword": { "type": "string", "maxLength": 64 },
+        "avatarUrl": { "type": "string", "maxLength": 30000 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "employeeCode",
+        "loginId",
+        "email",
+        "fullName",
+        "designation",
+        "roleTier",
+        "status",
+        "basicSalary",
+        "hra",
+        "allowances",
+        "pfDeduction",
+        "professionalTax",
+        "createdByUid",
+        "createdAt"
+      ]
+    },
+    "LoginDirectoryEntry": {
+      "title": "LoginDirectoryEntry",
+      "description": "Minimal non-sensitive login lookup mapping Login ID or Employee Code to employee email for cross-device sign-in.",
+      "type": "object",
+      "properties": {
+        "lookupKey": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "loginId": { "type": "string", "maxLength": 64 },
+        "employeeCode": { "type": "string", "maxLength": 32, "pattern": "^LUIT-EMP-[0-9]{3,6}$" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "lookupKey",
+        "userId",
+        "email",
+        "loginId",
+        "employeeCode",
+        "status",
+        "updatedAt"
+      ]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Commercial price estimate and proposal subject to 5-tier approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quotationNo": { "type": "string", "maxLength": 40 },
+        "clientName": { "type": "string", "maxLength": 160 },
+        "clientGstin": { "type": "string", "maxLength": 20 },
+        "clientAddress": { "type": "string", "maxLength": 300 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "validUntil": { "type": "string", "maxLength": 32 },
+        "taxType": { "type": "string", "enum": ["INTRA_STATE_CGST_SGST", "INTER_STATE_IGST"] },
+        "subtotal": { "type": "number" },
+        "cgstTotal": { "type": "number" },
+        "sgstTotal": { "type": "number" },
+        "igstTotal": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "items": { "type": "array" },
+        "itemsSummary": { "type": "string", "maxLength": 4000 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending Manager Review",
+            "Pending MD Review",
+            "Pending Board Review",
+            "Pending Chairman Review",
+            "FINAL APPROVED & ACTIVE",
+            "REJECTED"
+          ]
+        },
+        "currentTier": { "type": "number" },
+        "isForwardedToTopManagement": { "type": "boolean" },
+        "forwardedByRole": { "type": "string", "maxLength": 40 },
+        "forwardedByName": { "type": "string", "maxLength": 120 },
+        "approval_history": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "quotationNo",
+        "clientName",
+        "subject",
+        "taxType",
+        "subtotal",
+        "grandTotal",
+        "status",
+        "currentTier",
+        "approval_history",
+        "createdByUid",
+        "createdByName",
+        "createdAt"
+      ]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "GST tax compliance invoice with 5-tier approval and corporate letterhead export.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNo": { "type": "string", "maxLength": 40, "pattern": "^LUIT-INV-[0-9]{3,6}$" },
+        "invoiceDate": { "type": "string", "maxLength": 32 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "clientName": { "type": "string", "maxLength": 160 },
+        "clientGstin": { "type": "string", "maxLength": 20 },
+        "clientAddress": { "type": "string", "maxLength": 300 },
+        "placeOfSupply": { "type": "string", "maxLength": 80 },
+        "taxType": { "type": "string", "enum": ["INTRA_STATE_CGST_SGST", "INTER_STATE_IGST"] },
+        "subtotal": { "type": "number" },
+        "cgstTotal": { "type": "number" },
+        "sgstTotal": { "type": "number" },
+        "igstTotal": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "items": { "type": "array" },
+        "itemsSummary": { "type": "string", "maxLength": 4000 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending Manager Review",
+            "Pending MD Review",
+            "Pending Board Review",
+            "Pending Chairman Review",
+            "FINAL APPROVED & ACTIVE",
+            "REJECTED"
+          ]
+        },
+        "currentTier": { "type": "number" },
+        "isForwardedToTopManagement": { "type": "boolean" },
+        "forwardedByRole": { "type": "string", "maxLength": 40 },
+        "forwardedByName": { "type": "string", "maxLength": 120 },
+        "approval_history": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "invoiceNo",
+        "invoiceDate",
+        "clientName",
+        "clientGstin",
+        "clientAddress",
+        "taxType",
+        "subtotal",
+        "grandTotal",
+        "status",
+        "currentTier",
+        "approval_history",
+        "createdByUid",
+        "createdByName",
+        "createdAt"
+      ]
+    },
+    "Voucher": {
+      "title": "Voucher",
+      "description": "Tally-equivalent debit payment voucher (LUIT-PV-XXX) with 5-tier approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "voucherNo": { "type": "string", "maxLength": 40, "pattern": "^LUIT-PV-[0-9]{3,6}$" },
+        "voucherDate": { "type": "string", "maxLength": 32 },
+        "paidTo": { "type": "string", "maxLength": 160 },
+        "ledgerHead": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["NEFT / RTGS", "IMPS", "Cheque", "Cash", "Corporate UPI"] },
+        "referenceNo": { "type": "string", "maxLength": 80 },
+        "narration": { "type": "string", "maxLength": 500 },
+        "linkedTenderId": { "type": "string", "maxLength": 128 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending Manager Review",
+            "Pending MD Review",
+            "Pending Board Review",
+            "Pending Chairman Review",
+            "FINAL APPROVED & ACTIVE",
+            "REJECTED"
+          ]
+        },
+        "currentTier": { "type": "number" },
+        "isForwardedToTopManagement": { "type": "boolean" },
+        "forwardedByRole": { "type": "string", "maxLength": 40 },
+        "forwardedByName": { "type": "string", "maxLength": 120 },
+        "approval_history": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "voucherNo",
+        "voucherDate",
+        "paidTo",
+        "ledgerHead",
+        "amount",
+        "paymentMode",
+        "narration",
+        "status",
+        "currentTier",
+        "approval_history",
+        "createdByUid",
+        "createdByName",
+        "createdAt"
+      ]
+    },
+    "Receipt": {
+      "title": "Receipt",
+      "description": "Tally-equivalent credit money receipt (LUIT-MR-XXX) with 5-tier approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNo": { "type": "string", "maxLength": 40, "pattern": "^LUIT-MR-[0-9]{3,6}$" },
+        "receiptDate": { "type": "string", "maxLength": 32 },
+        "receivedFrom": { "type": "string", "maxLength": 160 },
+        "creditLedger": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["NEFT / RTGS", "IMPS", "Cheque", "Cash", "Corporate UPI"] },
+        "reference": { "type": "string", "maxLength": 120 },
+        "narration": { "type": "string", "maxLength": 500 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending Manager Review",
+            "Pending MD Review",
+            "Pending Board Review",
+            "Pending Chairman Review",
+            "FINAL APPROVED & ACTIVE",
+            "REJECTED"
+          ]
+        },
+        "currentTier": { "type": "number" },
+        "isForwardedToTopManagement": { "type": "boolean" },
+        "forwardedByRole": { "type": "string", "maxLength": 40 },
+        "forwardedByName": { "type": "string", "maxLength": 120 },
+        "approval_history": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "receiptNo",
+        "receiptDate",
+        "receivedFrom",
+        "creditLedger",
+        "amount",
+        "paymentMode",
+        "reference",
+        "status",
+        "currentTier",
+        "approval_history",
+        "createdByUid",
+        "createdByName",
+        "createdAt"
+      ]
+    },
+    "PayrollSheet": {
+      "title": "PayrollSheet",
+      "description": "Monthly salary sheet record enforcing 5-tier approval before disbursement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sheetCode": { "type": "string", "maxLength": 40 },
+        "monthYear": { "type": "string", "maxLength": 32 },
+        "employeeCount": { "type": "number" },
+        "totalGrossEarnings": { "type": "number" },
+        "totalDeductions": { "type": "number" },
+        "totalNetPayout": { "type": "number" },
+        "disbursedVoucherNo": { "type": "string", "maxLength": 40 },
+        "entries": { "type": "array" },
+        "entriesSummary": { "type": "string", "maxLength": 4000 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending Manager Review",
+            "Pending MD Review",
+            "Pending Board Review",
+            "Pending Chairman Review",
+            "FINAL APPROVED & ACTIVE",
+            "REJECTED"
+          ]
+        },
+        "currentTier": { "type": "number" },
+        "isForwardedToTopManagement": { "type": "boolean" },
+        "forwardedByRole": { "type": "string", "maxLength": 40 },
+        "forwardedByName": { "type": "string", "maxLength": 120 },
+        "approval_history": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "sheetCode",
+        "monthYear",
+        "employeeCount",
+        "totalGrossEarnings",
+        "totalDeductions",
+        "totalNetPayout",
+        "status",
+        "currentTier",
+        "approval_history",
+        "createdByUid",
+        "createdByName",
+        "createdAt"
+      ]
+    },
+    "CrmLead": {
+      "title": "CrmLead",
+      "description": "Commercial sales pipeline lead and opportunity record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "contactPhone": { "type": "string", "maxLength": 32 },
+        "contactEmail": { "type": "string", "maxLength": 120 },
+        "estimatedValue": { "type": "number" },
+        "stage": {
+          "type": "string",
+          "enum": ["Discovery", "Proposal Sent", "Technical Evaluation", "Negotiation", "Won", "Lost"]
+        },
+        "sector": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "companyName",
+        "contactPerson",
+        "estimatedValue",
+        "stage",
+        "sector",
+        "createdByUid",
+        "createdByName",
+        "createdAt"
+      ]
+    },
+    "Tender": {
+      "title": "Tender",
+      "description": "Government and enterprise RFP/Tender registry with EMD voucher integration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenderReferenceNo": { "type": "string", "maxLength": 80 },
+        "issuingAuthority": { "type": "string", "maxLength": 160 },
+        "projectTitle": { "type": "string", "maxLength": 200 },
+        "estimatedTenderValue": { "type": "number" },
+        "emdAmount": { "type": "number" },
+        "submissionDeadline": { "type": "string", "maxLength": 32 },
+        "emdVoucherNo": { "type": "string", "maxLength": 40 },
+        "tenderStatus": {
+          "type": "string",
+          "enum": ["Drafting Technical Bid", "EMD Paid", "Submitted", "Under Evaluation", "Awarded", "Archived"]
+        },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "tenderReferenceNo",
+        "issuingAuthority",
+        "projectTitle",
+        "estimatedTenderValue",
+        "emdAmount",
+        "submissionDeadline",
+        "tenderStatus",
+        "createdByUid",
+        "createdByName",
+        "createdAt"
+      ]
+    },
+    "CompanyProfile": {
+      "title": "CompanyProfile",
+      "description": "Corporate statutory letterhead, address, GSTIN, CIN, PAN, banking, and custom footer/document items editable exclusively by Admin Chairman.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "shortName": { "type": "string", "maxLength": 60 },
+        "registeredAddress": { "type": "string", "maxLength": 300 },
+        "cityState": { "type": "string", "maxLength": 80 },
+        "cin": { "type": "string", "maxLength": 40 },
+        "gstin": { "type": "string", "maxLength": 25 },
+        "pan": { "type": "string", "maxLength": 20 },
+        "tan": { "type": "string", "maxLength": 20 },
+        "contactNumbers": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "website": { "type": "string", "maxLength": 120 },
+        "bankName": { "type": "string", "maxLength": 140 },
+        "bankAccountNo": { "type": "string", "maxLength": 40 },
+        "ifscCode": { "type": "string", "maxLength": 20 },
+        "customItems": { "type": "array" },
+        "cardDisplayConfig": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "companyName",
+        "registeredAddress",
+        "cin",
+        "gstin",
+        "pan",
+        "contactNumbers",
+        "email",
+        "bankName",
+        "bankAccountNo",
+        "ifscCode",
+        "customItems",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Employee & Executive User Master Directory with role tiers and payroll structures."
+    },
+    "/login_directory/{lookupKey}": {
+      "schema": { "$ref": "#/entities/LoginDirectoryEntry" },
+      "description": "Minimal exact-key lookup mapping normalized Login ID or Employee Code to employee email for cross-device authentication."
+    },
+    "/quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Commercial quotations subject to 5-tier sequential approval."
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "GST tax invoices subject to 5-tier sequential approval."
+    },
+    "/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/Voucher" },
+      "description": "Tally-equivalent debit payment vouchers subject to 5-tier approval."
+    },
+    "/receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/Receipt" },
+      "description": "Tally-equivalent credit money receipts subject to 5-tier approval."
+    },
+    "/payroll/{payrollId}": {
+      "schema": { "$ref": "#/entities/PayrollSheet" },
+      "description": "Monthly employee salary sheets subject to 5-tier approval."
+    },
+    "/crm_leads/{leadId}": {
+      "schema": { "$ref": "#/entities/CrmLead" },
+      "description": "Sales & CRM pipeline opportunities."
+    },
+    "/tenders/{tenderId}": {
+      "schema": { "$ref": "#/entities/Tender" },
+      "description": "Government & corporate tenders with deadline alerts and EMD vouchers."
+    },
+    "/company_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CompanyProfile" },
+      "description": "Corporate statutory profile (address, GSTIN, CIN, PAN, contact, bank details, and custom items) writable exclusively by Admin Chairman."
+    }
+  }
+}

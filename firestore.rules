@@ -1,0 +1,587 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidLookupKey(key) {
+      return key is string && key.size() >= 2 && key.size() <= 64 && key.matches('^[a-z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isBootstrapAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'bhargavbarman9@gmail.com' && request.auth.token.email_verified == true) ||
+        request.auth.token.email == 'bhargav09@luitglobal.com'
+      );
+    }
+    function isProvisionedActiveEmployee() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'ACTIVE';
+    }
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.email == 'bhargav09@luitglobal.com' ||
+        isProvisionedActiveEmployee()
+      );
+    }
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roleTier == 'Admin Chairman'
+      );
+    }
+    function isValidApprovalStatus(status) {
+      return status is string && status.size() <= 40 && (
+        status == 'Pending Manager Review' ||
+        status == 'Pending MD Review' ||
+        status == 'Pending Board Review' ||
+        status == 'Pending Chairman Review' ||
+        status == 'FINAL APPROVED & ACTIVE' ||
+        status == 'REJECTED'
+      );
+    }
+    function isTerminalStatus(status) {
+      return status == 'FINAL APPROVED & ACTIVE' || status == 'REJECTED';
+    }
+
+    // 3. Entity Blueprint Validation Helpers
+    function isValidUser(data) {
+      return data.keys().hasAll([
+        'id', 'employeeCode', 'loginId', 'email', 'fullName', 'designation',
+        'roleTier', 'status', 'basicSalary', 'hra', 'allowances',
+        'pfDeduction', 'professionalTax', 'createdByUid', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'employeeCode', 'loginId', 'email', 'phone', 'bloodGroup', 'residentialAddress', 'fullName', 'designation',
+        'roleTier', 'roleTierNumber', 'department', 'status', 'basicSalary', 'hra', 'allowances',
+        'pfDeduction', 'professionalTax', 'bankName', 'bankAccountNo',
+        'ifscCode', 'assignedPassword', 'avatarUrl', 'createdByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+      (!('bloodGroup' in data) || (
+        data.bloodGroup is string && data.bloodGroup.size() <= 8 && (
+          data.bloodGroup == '' ||
+          data.bloodGroup == 'A+' || data.bloodGroup == 'A-' ||
+          data.bloodGroup == 'B+' || data.bloodGroup == 'B-' ||
+          data.bloodGroup == 'AB+' || data.bloodGroup == 'AB-' ||
+          data.bloodGroup == 'O+' || data.bloodGroup == 'O-'
+        )
+      )) &&
+      (!('residentialAddress' in data) || (data.residentialAddress is string && data.residentialAddress.size() <= 300)) &&
+      (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 30000)) &&
+      data.employeeCode is string && data.employeeCode.size() >= 8 && data.employeeCode.size() <= 32 && data.employeeCode.matches('^LUIT-EMP-[0-9]{3,6}$') &&
+      data.loginId is string && data.loginId.size() >= 2 && data.loginId.size() <= 64 &&
+      data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+      data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+      data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 100 &&
+      data.roleTier is string && data.roleTier.size() >= 2 && data.roleTier.size() <= 60 &&
+      (!('roleTierNumber' in data) || (data.roleTierNumber is number && data.roleTierNumber >= 1 && data.roleTierNumber <= 5)) &&
+      data.status is string && data.status.size() <= 20 && (data.status == 'ACTIVE' || data.status == 'SUSPENDED') &&
+      data.basicSalary is number && data.basicSalary >= 0 &&
+      data.hra is number && data.hra >= 0 &&
+      data.allowances is number && data.allowances >= 0 &&
+      data.pfDeduction is number && data.pfDeduction >= 0 &&
+      data.professionalTax is number && data.professionalTax >= 0 &&
+      data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidLoginDirectoryEntry(data) {
+      return data.keys().hasAll([
+        'lookupKey', 'userId', 'email', 'loginId', 'employeeCode', 'status', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'lookupKey', 'userId', 'email', 'loginId', 'employeeCode', 'status', 'updatedAt'
+      ]) &&
+      isValidLookupKey(data.lookupKey) &&
+      isValidId(data.userId) &&
+      data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+      data.loginId is string && data.loginId.size() >= 2 && data.loginId.size() <= 64 &&
+      data.employeeCode is string && data.employeeCode.size() >= 8 && data.employeeCode.size() <= 32 && data.employeeCode.matches('^LUIT-EMP-[0-9]{3,6}$') &&
+      data.status is string && data.status.size() <= 20 && (data.status == 'ACTIVE' || data.status == 'SUSPENDED') &&
+      data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidQuotation(data) {
+      return data.keys().hasAll([
+        'id', 'quotationNo', 'clientName', 'subject', 'taxType',
+        'subtotal', 'grandTotal', 'status', 'currentTier',
+        'approval_history', 'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'quotationNo', 'clientName', 'clientGstin', 'clientAddress',
+        'subject', 'validUntil', 'taxType', 'subtotal', 'cgstTotal',
+        'sgstTotal', 'igstTotal', 'grandTotal', 'items', 'itemsSummary',
+        'status', 'currentTier', 'isForwardedToTopManagement', 'forwardedByRole', 'forwardedByName',
+        'approval_history', 'createdByUid',
+        'createdByName', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.quotationNo is string && data.quotationNo.size() >= 3 && data.quotationNo.size() <= 40 &&
+      data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 160 &&
+      data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 200 &&
+      data.taxType is string && data.taxType.size() <= 32 && (
+        data.taxType == 'INTRA_STATE_CGST_SGST' || data.taxType == 'INTER_STATE_IGST'
+      ) &&
+      data.subtotal is number && data.subtotal >= 0 &&
+      data.grandTotal is number && data.grandTotal >= 0 &&
+      isValidApprovalStatus(data.status) &&
+      data.currentTier is number && data.currentTier >= 1 && data.currentTier <= 5 &&
+      data.approval_history is list && data.approval_history.size() <= 20 &&
+      data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+      data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll([
+        'id', 'invoiceNo', 'invoiceDate', 'clientName', 'clientGstin',
+        'clientAddress', 'taxType', 'subtotal', 'grandTotal',
+        'status', 'currentTier', 'approval_history', 'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'invoiceNo', 'invoiceDate', 'dueDate', 'clientName',
+        'clientGstin', 'clientAddress', 'placeOfSupply', 'taxType',
+        'subtotal', 'cgstTotal', 'sgstTotal', 'igstTotal', 'grandTotal',
+        'items', 'itemsSummary', 'status', 'currentTier', 'isForwardedToTopManagement', 'forwardedByRole', 'forwardedByName',
+        'approval_history',
+        'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.invoiceNo is string && data.invoiceNo.size() >= 8 && data.invoiceNo.size() <= 40 && data.invoiceNo.matches('^LUIT-INV-[0-9]{3,6}$') &&
+      data.invoiceDate is string && data.invoiceDate.size() >= 8 && data.invoiceDate.size() <= 32 &&
+      data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 160 &&
+      data.clientGstin is string && data.clientGstin.size() >= 2 && data.clientGstin.size() <= 20 &&
+      data.clientAddress is string && data.clientAddress.size() >= 2 && data.clientAddress.size() <= 300 &&
+      data.taxType is string && data.taxType.size() <= 32 && (
+        data.taxType == 'INTRA_STATE_CGST_SGST' || data.taxType == 'INTER_STATE_IGST'
+      ) &&
+      data.subtotal is number && data.subtotal >= 0 &&
+      data.grandTotal is number && data.grandTotal >= 0 &&
+      isValidApprovalStatus(data.status) &&
+      data.currentTier is number && data.currentTier >= 1 && data.currentTier <= 5 &&
+      data.approval_history is list && data.approval_history.size() <= 20 &&
+      data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+      data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidVoucher(data) {
+      return data.keys().hasAll([
+        'id', 'voucherNo', 'voucherDate', 'paidTo', 'ledgerHead',
+        'amount', 'paymentMode', 'narration', 'status',
+        'currentTier', 'approval_history', 'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'voucherNo', 'voucherDate', 'paidTo', 'ledgerHead',
+        'amount', 'paymentMode', 'referenceNo', 'narration', 'linkedTenderId',
+        'status', 'currentTier', 'isForwardedToTopManagement', 'forwardedByRole', 'forwardedByName',
+        'approval_history', 'createdByUid',
+        'createdByName', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.voucherNo is string && data.voucherNo.size() >= 8 && data.voucherNo.size() <= 40 && data.voucherNo.matches('^LUIT-PV-[0-9]{3,6}$') &&
+      data.voucherDate is string && data.voucherDate.size() >= 8 && data.voucherDate.size() <= 32 &&
+      data.paidTo is string && data.paidTo.size() >= 2 && data.paidTo.size() <= 160 &&
+      data.ledgerHead is string && data.ledgerHead.size() >= 2 && data.ledgerHead.size() <= 120 &&
+      data.amount is number && data.amount >= 0 &&
+      data.paymentMode is string && data.paymentMode.size() <= 32 && (
+        data.paymentMode == 'NEFT / RTGS' ||
+        data.paymentMode == 'IMPS' ||
+        data.paymentMode == 'Cheque' ||
+        data.paymentMode == 'Cash' ||
+        data.paymentMode == 'Corporate UPI'
+      ) &&
+      data.narration is string && data.narration.size() >= 2 && data.narration.size() <= 500 &&
+      isValidApprovalStatus(data.status) &&
+      data.currentTier is number && data.currentTier >= 1 && data.currentTier <= 5 &&
+      data.approval_history is list && data.approval_history.size() <= 20 &&
+      data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+      data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidReceipt(data) {
+      return data.keys().hasAll([
+        'id', 'receiptNo', 'receiptDate', 'receivedFrom', 'creditLedger',
+        'amount', 'paymentMode', 'reference', 'status',
+        'currentTier', 'approval_history', 'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'receiptNo', 'receiptDate', 'receivedFrom', 'creditLedger',
+        'amount', 'paymentMode', 'reference', 'narration',
+        'status', 'currentTier', 'isForwardedToTopManagement', 'forwardedByRole', 'forwardedByName',
+        'approval_history', 'createdByUid',
+        'createdByName', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.receiptNo is string && data.receiptNo.size() >= 8 && data.receiptNo.size() <= 40 && data.receiptNo.matches('^LUIT-MR-[0-9]{3,6}$') &&
+      data.receiptDate is string && data.receiptDate.size() >= 8 && data.receiptDate.size() <= 32 &&
+      data.receivedFrom is string && data.receivedFrom.size() >= 2 && data.receivedFrom.size() <= 160 &&
+      data.creditLedger is string && data.creditLedger.size() >= 2 && data.creditLedger.size() <= 120 &&
+      data.amount is number && data.amount >= 0 &&
+      data.paymentMode is string && data.paymentMode.size() <= 32 && (
+        data.paymentMode == 'NEFT / RTGS' ||
+        data.paymentMode == 'IMPS' ||
+        data.paymentMode == 'Cheque' ||
+        data.paymentMode == 'Cash' ||
+        data.paymentMode == 'Corporate UPI'
+      ) &&
+      data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 120 &&
+      isValidApprovalStatus(data.status) &&
+      data.currentTier is number && data.currentTier >= 1 && data.currentTier <= 5 &&
+      data.approval_history is list && data.approval_history.size() <= 20 &&
+      data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+      data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidPayrollSheet(data) {
+      return data.keys().hasAll([
+        'id', 'sheetCode', 'monthYear', 'employeeCount',
+        'totalGrossEarnings', 'totalDeductions', 'totalNetPayout',
+        'status', 'currentTier', 'approval_history', 'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'sheetCode', 'monthYear', 'employeeCount',
+        'totalGrossEarnings', 'totalDeductions', 'totalNetPayout',
+        'disbursedVoucherNo', 'entries', 'entriesSummary', 'status',
+        'currentTier', 'isForwardedToTopManagement', 'forwardedByRole', 'forwardedByName',
+        'approval_history', 'createdByUid',
+        'createdByName', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.sheetCode is string && data.sheetCode.size() >= 3 && data.sheetCode.size() <= 40 &&
+      data.monthYear is string && data.monthYear.size() >= 3 && data.monthYear.size() <= 32 &&
+      data.employeeCount is number && data.employeeCount >= 1 &&
+      data.totalGrossEarnings is number && data.totalGrossEarnings >= 0 &&
+      data.totalDeductions is number && data.totalDeductions >= 0 &&
+      data.totalNetPayout is number && data.totalNetPayout >= 0 &&
+      isValidApprovalStatus(data.status) &&
+      data.currentTier is number && data.currentTier >= 1 && data.currentTier <= 5 &&
+      data.approval_history is list && data.approval_history.size() <= 20 &&
+      data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+      data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidCrmLead(data) {
+      return data.keys().hasAll([
+        'id', 'companyName', 'contactPerson', 'estimatedValue',
+        'stage', 'sector', 'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'companyName', 'contactPerson', 'contactPhone', 'contactEmail',
+        'estimatedValue', 'stage', 'sector', 'notes',
+        'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 160 &&
+      data.contactPerson is string && data.contactPerson.size() >= 2 && data.contactPerson.size() <= 120 &&
+      data.estimatedValue is number && data.estimatedValue >= 0 &&
+      data.stage is string && data.stage.size() <= 32 && (
+        data.stage == 'Discovery' ||
+        data.stage == 'Proposal Sent' ||
+        data.stage == 'Technical Evaluation' ||
+        data.stage == 'Negotiation' ||
+        data.stage == 'Won' ||
+        data.stage == 'Lost'
+      ) &&
+      data.sector is string && data.sector.size() >= 2 && data.sector.size() <= 80 &&
+      data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+      data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidTender(data) {
+      return data.keys().hasAll([
+        'id', 'tenderReferenceNo', 'issuingAuthority', 'projectTitle',
+        'estimatedTenderValue', 'emdAmount', 'submissionDeadline',
+        'tenderStatus', 'createdByUid', 'createdByName', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'tenderReferenceNo', 'issuingAuthority', 'projectTitle',
+        'estimatedTenderValue', 'emdAmount', 'submissionDeadline',
+        'emdVoucherNo', 'tenderStatus', 'createdByUid', 'createdByName',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.tenderReferenceNo is string && data.tenderReferenceNo.size() >= 2 && data.tenderReferenceNo.size() <= 80 &&
+      data.issuingAuthority is string && data.issuingAuthority.size() >= 2 && data.issuingAuthority.size() <= 160 &&
+      data.projectTitle is string && data.projectTitle.size() >= 2 && data.projectTitle.size() <= 200 &&
+      data.estimatedTenderValue is number && data.estimatedTenderValue >= 0 &&
+      data.emdAmount is number && data.emdAmount >= 0 &&
+      data.submissionDeadline is string && data.submissionDeadline.size() >= 8 && data.submissionDeadline.size() <= 32 &&
+      data.tenderStatus is string && data.tenderStatus.size() <= 32 && (
+        data.tenderStatus == 'Drafting Technical Bid' ||
+        data.tenderStatus == 'EMD Paid' ||
+        data.tenderStatus == 'Submitted' ||
+        data.tenderStatus == 'Under Evaluation' ||
+        data.tenderStatus == 'Awarded' ||
+        data.tenderStatus == 'Archived'
+      ) &&
+      data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+      data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidCardFieldVisibility(cfg) {
+      return cfg is map &&
+        cfg.keys().hasOnly([
+          'showCompanyName', 'showCityState', 'showRegisteredAddress',
+          'showCin', 'showGstin', 'showPan',
+          'showContactNumbers', 'showEmail', 'showWebsite'
+        ]) &&
+        (!('showCompanyName' in cfg) || cfg.showCompanyName is bool) &&
+        (!('showCityState' in cfg) || cfg.showCityState is bool) &&
+        (!('showRegisteredAddress' in cfg) || cfg.showRegisteredAddress is bool) &&
+        (!('showCin' in cfg) || cfg.showCin is bool) &&
+        (!('showGstin' in cfg) || cfg.showGstin is bool) &&
+        (!('showPan' in cfg) || cfg.showPan is bool) &&
+        (!('showContactNumbers' in cfg) || cfg.showContactNumbers is bool) &&
+        (!('showEmail' in cfg) || cfg.showEmail is bool) &&
+        (!('showWebsite' in cfg) || cfg.showWebsite is bool);
+    }
+
+    function isValidCardDisplayConfig(cfg) {
+      return cfg is map &&
+        cfg.keys().hasOnly(['icard', 'visitingCard']) &&
+        (!('icard' in cfg) || isValidCardFieldVisibility(cfg.icard)) &&
+        (!('visitingCard' in cfg) || isValidCardFieldVisibility(cfg.visitingCard));
+    }
+
+    function isValidCompanyProfile(data) {
+      return data.keys().hasAll([
+        'id', 'companyName', 'registeredAddress', 'cin', 'gstin', 'pan',
+        'contactNumbers', 'email', 'bankName', 'bankAccountNo', 'ifscCode',
+        'customItems', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'companyName', 'shortName', 'registeredAddress', 'cityState',
+        'cin', 'gstin', 'pan', 'tan', 'contactNumbers', 'email', 'website',
+        'bankName', 'bankAccountNo', 'ifscCode', 'customItems', 'cardDisplayConfig', 'updatedBy', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 160 &&
+      (!('shortName' in data) || (data.shortName is string && data.shortName.size() <= 60)) &&
+      data.registeredAddress is string && data.registeredAddress.size() >= 4 && data.registeredAddress.size() <= 300 &&
+      (!('cityState' in data) || (data.cityState is string && data.cityState.size() <= 80)) &&
+      data.cin is string && data.cin.size() >= 2 && data.cin.size() <= 40 &&
+      data.gstin is string && data.gstin.size() >= 2 && data.gstin.size() <= 25 &&
+      data.pan is string && data.pan.size() >= 2 && data.pan.size() <= 20 &&
+      (!('tan' in data) || (data.tan is string && data.tan.size() <= 20)) &&
+      data.contactNumbers is string && data.contactNumbers.size() >= 3 && data.contactNumbers.size() <= 80 &&
+      data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+      (!('website' in data) || (data.website is string && data.website.size() <= 120)) &&
+      data.bankName is string && data.bankName.size() >= 2 && data.bankName.size() <= 140 &&
+      data.bankAccountNo is string && data.bankAccountNo.size() >= 4 && data.bankAccountNo.size() <= 40 &&
+      data.ifscCode is string && data.ifscCode.size() >= 4 && data.ifscCode.size() <= 20 &&
+      data.customItems is list && data.customItems.size() <= 15 &&
+      (data.customItems.size() == 0 || data.customItems[0] is map) &&
+      (!('cardDisplayConfig' in data) || isValidCardDisplayConfig(data.cardDisplayConfig)) &&
+      (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120)) &&
+      data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    // 4. Collection Match Blocks
+    match /login_directory/{lookupKey} {
+      // Exact-key single lookup only for resolving Login ID or Employee Code to email during sign-in; listing is restricted to Admin.
+      allow get: if isValidLookupKey(lookupKey);
+      allow list: if isAdmin();
+      allow create, update: if isVerifiedUser() && isValidLookupKey(lookupKey) && isValidLoginDirectoryEntry(incoming()) &&
+        incoming().lookupKey == lookupKey && isAdmin();
+      allow delete: if isVerifiedUser() && isValidLookupKey(lookupKey) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (existing().id == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(userId) && isValidUser(incoming()) && incoming().id == userId && isAdmin();
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidUser(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            request.auth.uid == userId &&
+            incoming().roleTier == existing().roleTier &&
+            incoming().basicSalary == existing().basicSalary &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'email', 'phone', 'bloodGroup', 'residentialAddress', 'loginId',
+              'bankName', 'bankAccountNo', 'ifscCode', 'avatarUrl', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && isAdmin();
+    }
+
+    match /quotations/{quotationId} {
+      allow get: if isSignedIn() && isValidId(quotationId) && (existing().createdByUid == request.auth.uid || isProvisionedActiveEmployee() || isAdmin());
+      allow list: if isSignedIn() && (existing().createdByUid == request.auth.uid || existing().currentTier >= 1 || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(quotationId) && isValidQuotation(incoming()) &&
+        incoming().id == quotationId &&
+        incoming().createdByUid == request.auth.uid &&
+        (incoming().status == 'Pending Manager Review' || isAdmin());
+      allow update: if isVerifiedUser() && isValidId(quotationId) && isValidQuotation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            !isTerminalStatus(existing().status) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'currentTier', 'isForwardedToTopManagement', 'forwardedByRole', 'forwardedByName', 'approval_history', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(quotationId) && isAdmin();
+    }
+
+    match /invoices/{invoiceId} {
+      allow get: if isSignedIn() && isValidId(invoiceId) && (existing().createdByUid == request.auth.uid || isProvisionedActiveEmployee() || isAdmin());
+      allow list: if isSignedIn() && (existing().createdByUid == request.auth.uid || existing().currentTier >= 1 || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(invoiceId) && isValidInvoice(incoming()) &&
+        incoming().id == invoiceId &&
+        incoming().createdByUid == request.auth.uid &&
+        (incoming().status == 'Pending Manager Review' || isAdmin());
+      allow update: if isVerifiedUser() && isValidId(invoiceId) && isValidInvoice(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            !isTerminalStatus(existing().status) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'currentTier', 'isForwardedToTopManagement', 'forwardedByRole', 'forwardedByName', 'approval_history', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(invoiceId) && isAdmin();
+    }
+
+    match /vouchers/{voucherId} {
+      allow get: if isSignedIn() && isValidId(voucherId) && (existing().createdByUid == request.auth.uid || isProvisionedActiveEmployee() || isAdmin());
+      allow list: if isSignedIn() && (existing().createdByUid == request.auth.uid || existing().currentTier >= 1 || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(voucherId) && isValidVoucher(incoming()) &&
+        incoming().id == voucherId &&
+        incoming().createdByUid == request.auth.uid &&
+        (incoming().status == 'Pending Manager Review' || isAdmin());
+      allow update: if isVerifiedUser() && isValidId(voucherId) && isValidVoucher(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            !isTerminalStatus(existing().status) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'currentTier', 'isForwardedToTopManagement', 'forwardedByRole', 'forwardedByName', 'approval_history', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(voucherId) && isAdmin();
+    }
+
+    match /receipts/{receiptId} {
+      allow get: if isSignedIn() && isValidId(receiptId) && (existing().createdByUid == request.auth.uid || isProvisionedActiveEmployee() || isAdmin());
+      allow list: if isSignedIn() && (existing().createdByUid == request.auth.uid || existing().currentTier >= 1 || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(receiptId) && isValidReceipt(incoming()) &&
+        incoming().id == receiptId &&
+        incoming().createdByUid == request.auth.uid &&
+        (incoming().status == 'Pending Manager Review' || isAdmin());
+      allow update: if isVerifiedUser() && isValidId(receiptId) && isValidReceipt(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            !isTerminalStatus(existing().status) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'currentTier', 'isForwardedToTopManagement', 'forwardedByRole', 'forwardedByName', 'approval_history', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(receiptId) && isAdmin();
+    }
+
+    match /payroll/{payrollId} {
+      allow get: if isSignedIn() && isValidId(payrollId) && (existing().createdByUid == request.auth.uid || isProvisionedActiveEmployee() || isAdmin());
+      allow list: if isSignedIn() && (existing().createdByUid == request.auth.uid || existing().currentTier >= 1 || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(payrollId) && isValidPayrollSheet(incoming()) &&
+        incoming().id == payrollId &&
+        incoming().createdByUid == request.auth.uid &&
+        (incoming().status == 'Pending Manager Review' || isAdmin());
+      allow update: if isVerifiedUser() && isValidId(payrollId) && isValidPayrollSheet(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            !isTerminalStatus(existing().status) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'currentTier', 'isForwardedToTopManagement', 'forwardedByRole', 'forwardedByName', 'approval_history', 'disbursedVoucherNo', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(payrollId) && isAdmin();
+    }
+
+    match /crm_leads/{leadId} {
+      allow get: if isSignedIn() && isValidId(leadId) && (existing().createdByUid == request.auth.uid || isProvisionedActiveEmployee() || isAdmin());
+      allow list: if isSignedIn() && (existing().createdByUid == request.auth.uid || existing().estimatedValue >= 0 || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(leadId) && isValidCrmLead(incoming()) &&
+        incoming().id == leadId &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isVerifiedUser() && isValidId(leadId) && isValidCrmLead(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            existing().createdByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'estimatedValue', 'notes', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(leadId) && isAdmin();
+    }
+
+    match /tenders/{tenderId} {
+      allow get: if isSignedIn() && isValidId(tenderId) && (existing().createdByUid == request.auth.uid || isProvisionedActiveEmployee() || isAdmin());
+      allow list: if isSignedIn() && (existing().createdByUid == request.auth.uid || existing().estimatedTenderValue >= 0 || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(tenderId) && isValidTender(incoming()) &&
+        incoming().id == tenderId &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isVerifiedUser() && isValidId(tenderId) && isValidTender(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            existing().createdByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['tenderStatus', 'emdVoucherNo', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(tenderId) && isAdmin();
+    }
+
+    match /company_settings/{settingId} {
+      // Exact public corporate letterhead doc ('profile') is readable so login page, footer, and ERP documents stay in sync; writes strictly Admin Chairman ONLY.
+      allow get: if isValidId(settingId) && settingId == 'profile';
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(settingId) && settingId == 'profile' &&
+        isValidCompanyProfile(incoming()) && incoming().id == settingId && isAdmin();
+      allow update: if isVerifiedUser() && isValidId(settingId) && settingId == 'profile' &&
+        isValidCompanyProfile(incoming()) && incoming().id == existing().id && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(settingId) && isAdmin();
+    }
+  }
+}
